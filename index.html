@@ -275,9 +275,18 @@
     /* ====== PRINT LAYOUT (2× A5 NA A4) ====== */
     .print-area{ display:none; }
 
+    #receipt-archive { width:min(580px, calc(100% - 24px)); max-height:85dvh; border:1px solid #d5dce3; border-radius:12px; padding:16px; }
+    #receipt-archive::backdrop { background:#18202a88; }
+    .archive-header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    .archive-header h2 { margin:0; font-size:1.15rem; }
+    #archive-search { width:100%; margin:8px 0; padding:8px; }
+    #archive-list { display:grid; gap:8px; }
+    .archive-entry { text-align:left; overflow-wrap:anywhere; }
+    .archive-note { font-size:.85rem; color:#465462; }
+    #archive-status:empty { display:none; }
     @media print{
       body{ background:#fff; padding:0; margin:0; }
-      .mobile-wrap, .btn-panel, #sig-overlay{ display:none !important; }
+      .mobile-wrap, .btn-panel, #sig-overlay, #receipt-archive{ display:none !important; }
       .print-area{ display:block !important; }
 
       @page{ size:A4 portrait; margin:0; }
@@ -459,7 +468,10 @@
 
     <div class="btn-panel">
       <button class="btn-secondary" onclick="newReceipt()">NOVÝ DOKLAD</button>
-      <button class="btn-primary" onclick="window.print()">GENEROVAŤ PDF / TLAČ (2× A5 na A4)</button>
+      <button class="btn-secondary" id="save-receipt" onclick="saveReceipt()">ULOŽIŤ DO ARCHÍVU</button>
+      <button class="btn-primary" onclick="printReceipt()">GENEROVAŤ PDF / TLAČ (2× A5 na A4)</button>
+      <button class="btn-secondary" onclick="openReceiptArchive()">ARCHÍV DOKLADOV</button>
+      <p id="archive-status" role="status"></p>
 
       <div class="share-row">
         <button class="btn-wa" onclick="shareTo('whatsapp')">Zdieľať WhatsApp</button>
@@ -468,6 +480,16 @@
       </div>
     </div>
   </div>
+
+  <dialog id="receipt-archive" aria-labelledby="archive-title">
+    <div class="archive-header">
+      <h2 id="archive-title">Archív dokladov</h2>
+      <form method="dialog"><button class="btn-secondary">Zavrieť</button></form>
+    </div>
+    <p class="archive-note">Doklady sú uložené v tomto prehliadači.</p>
+    <input id="archive-search" type="search" aria-label="Hľadať doklad" placeholder="Číslo, zákazník alebo účel" oninput="renderReceiptArchive()">
+    <div id="archive-list" aria-live="polite"></div>
+  </dialog>
 
   <!-- ====== PRINT AREA ====== -->
   <div class="print-area">
@@ -675,7 +697,7 @@
     const tv = document.getElementById('t-v');
     const tp = document.getElementById('t-p');
 
-    iv.src = ""; ip.src = "";
+    iv.removeAttribute('src'); ip.removeAttribute('src');
     iv.style.display = "none";
     ip.style.display = "none";
     tv.style.display = "inline";
@@ -683,7 +705,10 @@
   }
 
   function newReceipt(){
+    if (savingReceipt || !confirmDiscardReceipt()) return;
     inDoc.value = getNextDocNo();
+    setReceiptReadOnly(false);
+    archiveStatus.textContent = '';
     inDate.value = todaySK();
 
     inZ.value = "";
@@ -696,6 +721,143 @@
     clearSignatures();
     setFromNet();
     syncPrint();
+  }
+
+  // ====== ARCHÍV ======
+  const archiveDialog = document.getElementById('receipt-archive');
+  const archiveList = document.getElementById('archive-list');
+  const archiveSearch = document.getElementById('archive-search');
+  const archiveStatus = document.getElementById('archive-status');
+  const saveButton = document.getElementById('save-receipt');
+  const receiptFields = {no: inDoc, date: inDate, net: inZ, vat: inD, total: inC, words: inS, payer: inOd, purpose: inUcel};
+  const editableFields = [inDate, inZ, inC, inOd, inUcel];
+  const signatureIds = ['v','p'];
+  let archivedReceipt = false;
+  let savingReceipt = false;
+  let archiveRows = [];
+  let archiveDatabase;
+
+  function setReceiptReadOnly(readOnly){
+    archivedReceipt = readOnly;
+    for (const field of editableFields) field.readOnly = readOnly;
+    saveButton.disabled = readOnly;
+  }
+
+  function receiptSnapshot(){
+    const fields = Object.fromEntries(Object.entries(receiptFields).map(([key, field]) => [key, field.value]));
+    const signatures = Object.fromEntries(signatureIds.map(id => [id, document.getElementById('img-'+id).getAttribute('src') || '']));
+    return { ...fields, signatures, savedAt: new Date().toISOString() };
+  }
+
+  function confirmDiscardReceipt(){
+    if (archivedReceipt) return true;
+    const draft = receiptSnapshot();
+    const hasEntries = Number(draft.total) || draft.payer.trim() || draft.purpose.trim() || draft.signatures.v || draft.signatures.p;
+    return !hasEntries || confirm('Rozpracovaný doklad nie je uložený. Chcete pokračovať bez uloženia?');
+  }
+
+  function receiptDatabase(){
+    if (!archiveDatabase) {
+      archiveDatabase = new Promise((resolve, reject) => {
+        const request = indexedDB.open('spektra-ppd-archive', 1);
+        request.onupgradeneeded = () => request.result.createObjectStore('receipts', {keyPath:'no'});
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      }).catch(error => { archiveDatabase = undefined; throw error; });
+    }
+    return archiveDatabase;
+  }
+
+  async function archiveOperation(mode, operation){
+    const db = await receiptDatabase();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction('receipts', mode);
+      const request = operation(transaction.objectStore('receipts'));
+      transaction.oncomplete = () => resolve(request.result);
+      transaction.onabort = () => reject(request.error || transaction.error);
+    });
+  }
+
+  async function saveReceipt(){
+    if (archivedReceipt) return true;
+    if (savingReceipt) return false;
+    const receipt = receiptSnapshot();
+    if (!receipt.no || !receipt.date.trim() || !receipt.payer.trim() || !receipt.purpose.trim() || !(Number(receipt.total) > 0)) {
+      archiveStatus.textContent = 'Doplňte dátum, zákazníka, účel platby a kladnú sumu.';
+      return false;
+    }
+    savingReceipt = true;
+    for (const field of editableFields) field.readOnly = true;
+    saveButton.disabled = true;
+    try {
+      await archiveOperation('readwrite', store => store.add(receipt));
+      setReceiptReadOnly(true);
+      archiveStatus.textContent = 'Doklad ' + receipt.no + ' je uložený v archíve.';
+      return true;
+    } catch (error) {
+      setReceiptReadOnly(false);
+      archiveStatus.textContent = error?.name === 'ConstraintError'
+        ? 'Toto číslo už je v archíve. Otvorte uložený doklad alebo založte nový.'
+        : 'Doklad sa nepodarilo uložiť do archívu.';
+      return false;
+    } finally {
+      savingReceipt = false;
+    }
+  }
+
+  async function printReceipt(){
+    if (await saveReceipt()) window.print();
+  }
+
+  async function openReceiptArchive(){
+    if (savingReceipt) return;
+    archiveSearch.value = '';
+    archiveRows = [];
+    archiveList.textContent = 'Načítavam doklady…';
+    archiveDialog.showModal();
+    try {
+      archiveRows = await archiveOperation('readonly', store => store.getAll());
+      archiveRows.sort((a,b) => b.savedAt.localeCompare(a.savedAt));
+      renderReceiptArchive();
+    } catch {
+      archiveList.textContent = 'Archív sa nepodarilo načítať.';
+    }
+  }
+
+  function renderReceiptArchive(){
+    const search = archiveSearch.value.trim().toLocaleLowerCase('sk');
+    const rows = archiveRows.filter(row => [row.no,row.payer,row.purpose,row.date].join(' ').toLocaleLowerCase('sk').includes(search));
+    archiveList.replaceChildren();
+    if (!rows.length) {
+      archiveList.textContent = archiveRows.length ? 'Žiadny doklad nezodpovedá vyhľadávaniu.' : 'Zatiaľ tu nie sú uložené doklady.';
+      return;
+    }
+    for (const row of rows) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn-secondary archive-entry';
+      button.textContent = [row.no,row.date,row.payer,row.total + ' €',row.purpose].join(' · ');
+      button.onclick = () => loadArchivedReceipt(row);
+      archiveList.append(button);
+    }
+  }
+
+  function loadArchivedReceipt(receipt){
+    if (!confirmDiscardReceipt()) return;
+    for (const [key, field] of Object.entries(receiptFields)) field.value = receipt[key] || '';
+    clearSignatures();
+    for (const id of signatureIds) {
+      const src = receipt.signatures?.[id];
+      if (!src) continue;
+      const image = document.getElementById('img-'+id);
+      image.src = src;
+      image.style.display = 'block';
+      document.getElementById('t-'+id).style.display = 'none';
+    }
+    setReceiptReadOnly(true);
+    archiveStatus.textContent = 'Otvorený doklad ' + receipt.no + ' z archívu.';
+    syncPrint();
+    archiveDialog.close();
   }
 
   // prvé číslo pri otvorení stránky
@@ -738,8 +900,8 @@
     document.getElementById('k_ucel').value = ucel;
 
     // podpisy
-    const sigV = document.getElementById('img-v').src;
-    const sigP = document.getElementById('img-p').src;
+    const sigV = document.getElementById('img-v').getAttribute('src');
+    const sigP = document.getElementById('img-p').getAttribute('src');
 
     const pv = document.getElementById('p_img_v');
     const pp = document.getElementById('p_img_p');
@@ -792,6 +954,7 @@
   }
 
   function startSig(t){
+    if (archivedReceipt || savingReceipt) return;
     akt = t;
     overlay.style.display = 'flex';
     lockScroll(true);
