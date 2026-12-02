@@ -384,6 +384,12 @@
         background:#fff;
       }
       .sigtouchprint img{ max-height:100%; max-width:100%; }
+      .paper-print{ padding:7mm 10mm; }
+      .firmaprint{ padding:8px; font-size:0.85rem; }
+      .lineprint{ margin-bottom:4px; font-size:0.85rem; }
+      .lineprint input{ padding:4px; }
+      .archive-note{ margin:4px 0; font-size:0.75rem; }
+      .sigtouchprint{ height:60px; }
     }
   </style>
 </head>
@@ -405,11 +411,12 @@
           </div>
 
           <div class="row">
-            <div class="label">Dátum</div>
+            <div class="label">Vyhotovené</div>
             <input id="datum" type="text" />
           </div>
         </div>
       </div>
+      <div class="field"><label for="case-date">Dátum účtovného prípadu (prázdne = dátum vyhotovenia)</label><input id="case-date" type="text" placeholder="D. M. RRRR"></div>
 
       <div class="firmabox">
         <strong>Spektrainstall s.r.o.</strong><br>
@@ -427,11 +434,22 @@
         </select>
       </div>
       <div class="calcbox">
+        <div class="field" id="cash-kind-field">
+          <label for="cash-kind">Dôvod príjmu hotovosti</label>
+          <select class="vat-mode" id="cash-kind">
+            <option value="invoice">Úhrada existujúcej faktúry / jej časti</option>
+            <option value="sale">Priamy predaj / prijatý preddavok</option>
+            <option value="other">Iný príjem (napr. pôžička, vklad do pokladnice)</option>
+          </select>
+        </div>
+        <p id="document-help" class="archive-note"></p>
         <div class="field">
           <label for="vat-mode">Režim DPH</label>
           <select class="vat-mode" id="vat-mode">
-            <option value="vat">S DPH (23 %)</option>
-            <option value="noVat">Bez DPH / bez rozpisu DPH</option>
+            <option value="noVat">Bez rozpisu DPH (neznamená oslobodenie)</option>
+            <option value="vat">Interný rozpis podľa podkladu – 23 %</option>
+            <option value="vat19">Interný rozpis podľa podkladu – 19 %</option>
+            <option value="vat5">Interný rozpis podľa podkladu – 5 %</option>
           </select>
         </div>
         <div class="calcrow" id="net-row">
@@ -443,7 +461,7 @@
         </div>
 
         <div class="calcrow" id="vat-row">
-          <div class="label">DPH 23%</div>
+          <div class="label" id="vat-label">DPH 23%</div>
           <div class="unit">
             <input type="number" id="v_d" readonly>
             <span>€</span>
@@ -465,27 +483,32 @@
       </div>
 
       <div class="field">
-        <label>Prijaté od</label>
+        <label id="payer-label" for="od">Prijaté od</label>
         <input type="text" id="od" placeholder="Meno a adresa zákazníka">
       </div>
 
       <div class="field">
-        <label>Účel platby</label>
+        <label id="purpose-label" for="ucel">Účel platby</label>
         <input type="text" id="ucel" placeholder="Napr. servisné práce">
       </div>
+      <div class="field"><label for="reference" id="reference-label">Číslo faktúry / podkladu</label><input type="text" id="reference"></div>
+      <div class="field"><label for="ekasa-reference">Číslo súvisiaceho dokladu eKasa (ak bol vydaný)</label><input type="text" id="ekasa-reference"></div>
+      <p class="archive-note" id="signature-help">Pred zaúčtovaním zabezpečte podpis zodpovednej osoby na papieri alebo preukázateľné elektronické overenie.</p>
 
       <div class="issuer-name" id="issuer-name">Vystavil: <strong>Pastorek</strong></div>
       <div class="sigs" id="signature-row">
-        <div class="sig-item" id="sig-item-p" onclick="startSig('p')">
-          <div class="sig-touch">
+        <div class="sig-item" id="sig-item-p">
+          <input type="text" id="name-p" aria-label="Meno odovzdávajúceho / overujúceho" placeholder="Meno odovzdávajúceho">
+          <div class="sig-touch" onclick="startSig('p')">
             <img id="img-p" style="display:none">
             <span id="t-p">Podpis zákazníka</span>
           </div>
           <span id="label-p">Hotovosť odovzdal</span>
         </div>
 
-        <div class="sig-item" id="sig-item-v" onclick="startSig('v')">
-          <div class="sig-touch">
+        <div class="sig-item" id="sig-item-v">
+          <input type="text" id="name-v" aria-label="Meno zodpovednej osoby" value="Pastorek">
+          <div class="sig-touch" onclick="startSig('v')">
             <img id="img-v" style="display:none">
             <span id="t-v">Podpis príjemcu</span>
           </div>
@@ -533,7 +556,7 @@
             <input id="p_docno" type="text" style="width:130px; background:transparent; border:none; border-bottom:1px dotted var(--red); font-weight:900;">
           </h2>
           <div style="color:var(--red); font-weight:900;">
-            Dátum:
+            Vyhotovené:
             <input type="text" id="p_datum" style="width:110px; background:transparent; border:none; border-bottom:1px dotted var(--red); font-weight:900;">
           </div>
         </div>
@@ -558,6 +581,8 @@
         <div class="lineprint"><label>Prijaté od:</label><input type="text" id="p_od"></div>
         <div class="lineprint"><label>Účel platby:</label><input type="text" id="p_ucel"></div>
 
+        <div class="lineprint" id="p_details"></div>
+        <div class="archive-note" id="p_note"></div>
         <div class="issuer-name" id="p_issuer_name">Vystavil: <strong>Pastorek</strong></div>
         <div class="sigsprint" id="p_signature_row">
           <div class="sigitemprint">
@@ -581,7 +606,7 @@
             <input id="k_docno" type="text" style="width:130px; background:transparent; border:none; border-bottom:1px dotted var(--red); font-weight:900;">
           </h2>
           <div style="color:var(--red); font-weight:900;">
-            Dátum:
+            Vyhotovené:
             <input type="text" id="k_datum" style="width:110px; background:transparent; border:none; border-bottom:1px dotted var(--red); font-weight:900;">
           </div>
         </div>
@@ -606,6 +631,8 @@
         <div class="lineprint"><label>Prijaté od:</label><input type="text" id="k_od"></div>
         <div class="lineprint"><label>Účel platby:</label><input type="text" id="k_ucel"></div>
 
+        <div class="lineprint" id="k_details"></div>
+        <div class="archive-note" id="k_note"></div>
         <div class="issuer-name" id="k_issuer_name">Vystavil: <strong>Pastorek</strong></div>
         <div class="sigsprint" id="k_signature_row">
           <div class="sigitemprint">
@@ -635,17 +662,17 @@
 
 <script>
   // ====== AUTO ČÍSLOVANIE ======
-  const SEQ_KEY = (year) => `spektra_ppd_seq_${year}`;
   function pad4(n){ return String(n).padStart(4,'0'); }
   function getNextDocNo(){
-    const year = new Date().getFullYear();
-    const key = SEQ_KEY(year);
-    const last = parseInt(localStorage.getItem(key) || "0", 10);
-    const next = last + 1;
-    localStorage.setItem(key, String(next));
-    return `${year}/${pad4(next)}`;
+    return 'Pridelí sa pri uložení';
   }
-  function todaySK(){ return new Date().toLocaleDateString('sk-SK'); }
+  function todaySK(){ return new Date().toLocaleDateString('sk-SK', {timeZone:'Europe/Bratislava'}); }
+  function parseDateSK(value){
+    const m = /^(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})$/.exec(value.trim());
+    if (!m) return null;
+    const date = new Date(Date.UTC(+m[3], +m[2]-1, +m[1]));
+    return date.getUTCFullYear() === +m[3] && date.getUTCMonth() === +m[2]-1 && date.getUTCDate() === +m[1] ? date : null;
+  }
 
   // ====== INIT ======
   const VAT = 0.23;
@@ -657,7 +684,7 @@
     return 'Príjmový doklad';
   }
   const inMode = document.getElementById('vat-mode');
-  const currentVat = () => inMode.value === 'noVat' ? 0 : VAT;
+  const currentVat = () => ({vat:VAT, vat19:0.19, vat5:0.05}[inMode.value] || 0);
   function updateVatVisibility(){
     const noVat = inMode.value === 'noVat';
     for (const id of ['net-row','vat-row','p_net_row','p_vat_row','k_net_row','k_vat_row']){
@@ -665,6 +692,11 @@
     }
     for (const id of ['p_no_vat','k_no_vat']){
       document.getElementById(id).hidden = !noVat;
+    }
+    const rate = Math.round(currentVat()*100);
+    document.getElementById('vat-label').textContent = `DPH ${rate}%`;
+    for (const prefix of ['p','k']) {
+      document.getElementById(prefix+'_vat_row').firstChild.textContent = `DPH ${rate}%: `;
     }
   }
   const inDoc = document.getElementById('docno');
@@ -675,6 +707,62 @@
   const inS = document.getElementById('v_s');
   const inOd = document.getElementById('od');
   const inUcel = document.getElementById('ucel');
+  const inCaseDate = document.getElementById('case-date');
+  const inKind = document.getElementById('cash-kind');
+  const inRef = document.getElementById('reference');
+  const inEkasa = document.getElementById('ekasa-reference');
+  const inNameP = document.getElementById('name-p');
+  const inNameV = document.getElementById('name-v');
+  let modernDocument = true;
+
+  function documentNote(){
+    if (inType.value === 'internal') return 'Interný účtovný prípad bez pohybu hotovosti. Rozpis DPH preberte z podkladu; tento doklad nie je faktúrou pre odberateľa.';
+    if (inKind.value === 'invoice') return 'Potvrdenie úhrady faktúry / jej časti bez nového rozpisu DPH. Zadajte skutočne prijatú sumu po zaokrúhlení na 5 centov. Ak úhrada podlieha eKase, zaevidujte ju v eKase. Tento doklad eKasu nenahrádza.';
+    if (inKind.value === 'sale') return 'Príjem hotovosti za predaj / preddavok: zaevidujte tržbu v eKase, ak jej podlieha, a vystavte príslušný daňový doklad. Toto PDF eKasu ani faktúru nenahrádza.';
+    return 'Iný príjem hotovosti: uveďte právny dôvod a podklad. Výber tejto možnosti sám osebe nezakladá výnimku z eKasy ani oslobodenie od DPH.';
+  }
+
+  function updateDocumentLayout(){
+    const internal = inType.value === 'internal';
+    inMode.querySelector('option[value="vat"]').textContent = modernDocument ? 'Interný rozpis podľa podkladu – 23 %' : 'S DPH (23 %)';
+    inMode.querySelector('option[value="noVat"]').textContent = modernDocument ? 'Bez rozpisu DPH (neznamená oslobodenie)' : 'Bez DPH / bez rozpisu DPH';
+    document.getElementById('cash-kind-field').hidden = !modernDocument || internal;
+    document.getElementById('document-help').hidden = !modernDocument;
+    document.getElementById('document-help').textContent = documentNote();
+    for (const id of ['case-date','reference','ekasa-reference','name-p','name-v']) {
+      const el = document.getElementById(id);
+      (el.closest('.field') || el).hidden = !modernDocument || (id === 'ekasa-reference' && internal);
+    }
+    document.getElementById('signature-help').hidden = !modernDocument;
+    inMode.disabled = archivedReceipt || (modernDocument && !internal);
+    const payer = modernDocument && internal ? 'Účastníci účtovného prípadu' : 'Prijaté od';
+    const purpose = modernDocument && internal ? 'Obsah účtovného prípadu' : 'Účel platby';
+    document.getElementById('payer-label').textContent = payer;
+    document.getElementById('purpose-label').textContent = purpose;
+    inOd.placeholder = internal ? 'Osoba, oddelenie alebo subjekt' : 'Meno / názov a adresa platiteľa';
+    document.getElementById('reference-label').textContent = internal ? 'Podklad / súvisiaci doklad' : inKind.value === 'invoice' ? 'Číslo uhrádzanej faktúry (povinné)' : 'Súvisiaci podklad';
+    if (modernDocument) {
+      document.getElementById('label-p').textContent = internal ? 'Overil / schválil' : 'Hotovosť odovzdal';
+      document.getElementById('label-v').textContent = internal ? 'Zodpovedná osoba' : 'Hotovosť prijal / zodpovedná osoba';
+      document.getElementById('t-p').textContent = internal ? 'Podpis overujúceho' : 'Podpis odovzdávajúceho';
+      document.getElementById('t-v').textContent = 'Podpis zodpovednej osoby';
+      inNameP.placeholder = internal ? 'Meno overujúceho' : 'Meno odovzdávajúceho';
+    }
+    for (const prefix of ['p','k']) {
+      document.getElementById(prefix+'_od').previousElementSibling.textContent = payer + ':';
+      document.getElementById(prefix+'_ucel').previousElementSibling.textContent = purpose + ':';
+      if (modernDocument) {
+        document.getElementById(prefix+'_label_p').textContent = document.getElementById('label-p').textContent + (inNameP.value ? ' – '+inNameP.value : '');
+        document.getElementById(prefix+'_label_v').textContent = document.getElementById('label-v').textContent + ' – '+inNameV.value;
+      }
+      const details = document.getElementById(prefix+'_details');
+      details.hidden = !modernDocument;
+      details.textContent = `Účtovný prípad: ${inCaseDate.value || inDate.value} · Podklad: ${inRef.value || '—'}${!internal && inEkasa.value ? ' · eKasa: '+inEkasa.value : ''}`;
+      const note = document.getElementById(prefix+'_note');
+      note.hidden = !modernDocument;
+      note.textContent = internal ? 'Interný účtovný doklad; nejde o faktúru ani príjem hotovosti.' : 'Potvrdenie príjmu hotovosti; nenahrádza faktúru ani doklad eKasa.';
+    }
+  }
 
   function round2(x){ return Math.round((x + Number.EPSILON) * 100) / 100; }
   function capitalizeFirst(s){
@@ -683,8 +771,9 @@
   }
 
   function moneyToWordsSK(amount){
-    let n = Math.floor(Math.abs(amount));
-    let cents = Math.round((Math.abs(amount) - n) * 100);
+    const minor = Math.round(Math.abs(amount) * 100);
+    let n = Math.floor(minor / 100);
+    let cents = minor % 100;
 
     const ones = ["nula","jeden","dva","tri","štyri","päť","šesť","sedem","osem","deväť"];
     const teens = ["desať","jedenásť","dvanásť","trinásť","štrnásť","pätnásť","šestnásť","sedemnásť","osemnásť","devätnásť"];
@@ -711,6 +800,7 @@
     }
 
     const sign = amount < 0 ? "mínus " : "";
+    if (n >= 1000000) return '';
     return capitalizeFirst(`${sign}${numberWords(n)} eur a ${cents.toString().padStart(2,"0")} centov`);
   }
 
@@ -738,7 +828,15 @@
     // Switching the tax display must not change the amount actually received.
     setFromGross();
   });
-  inType.addEventListener('change', syncPrint);
+  inType.addEventListener('change', () => {
+    if (archivedReceipt || savingReceipt) return;
+    clearSignatures();
+    inNameP.value = '';
+    inMode.value = 'noVat';
+    setFromGross();
+  });
+  inKind.addEventListener('change', syncPrint);
+  for (const field of [inCaseDate,inRef,inEkasa,inNameP,inNameV]) field.addEventListener('input', syncPrint);
   inZ.addEventListener('input', setFromNet);
   inC.addEventListener('input', setFromGross);
   inOd.addEventListener('input', syncPrint);
@@ -779,8 +877,12 @@
     setReceiptReadOnly(false);
     archiveStatus.textContent = '';
     inDate.value = todaySK();
-    inMode.value = "vat";
+    modernDocument = true;
+    inMode.value = "noVat";
     inType.value = "cash";
+    inKind.value = 'invoice';
+    inCaseDate.value = inRef.value = inEkasa.value = inNameP.value = '';
+    inNameV.value = 'Pastorek';
 
     inZ.value = "";
     inD.value = "";
@@ -801,8 +903,8 @@
   const archiveSearch = document.getElementById('archive-search');
   const archiveStatus = document.getElementById('archive-status');
   const saveButton = document.getElementById('save-receipt');
-  const receiptFields = {no: inDoc, date: inDate, net: inZ, vat: inD, total: inC, words: inS, payer: inOd, purpose: inUcel};
-  const editableFields = [inDate, inZ, inC, inOd, inUcel];
+  const receiptFields = {no: inDoc, date: inDate, net: inZ, vat: inD, total: inC, words: inS, payer: inOd, purpose: inUcel, caseDate:inCaseDate, reference:inRef, ekasaReference:inEkasa, signerP:inNameP, signerV:inNameV};
+  const editableFields = [inDate, inZ, inC, inOd, inUcel,inCaseDate,inRef,inEkasa,inNameP,inNameV];
   const signatureIds = ['v','p'];
   let archivedReceipt = false;
   let savingReceipt = false;
@@ -812,21 +914,22 @@
   function setReceiptReadOnly(readOnly){
     archivedReceipt = readOnly;
     for (const field of editableFields) field.readOnly = readOnly;
-    inMode.disabled = readOnly;
+    inMode.disabled = readOnly || (modernDocument && inType.value === 'cash');
     inType.disabled = readOnly;
+    inKind.disabled = readOnly;
     saveButton.disabled = readOnly;
   }
 
   function receiptSnapshot(){
     const fields = Object.fromEntries(Object.entries(receiptFields).map(([key, field]) => [key, field.value]));
     const signatures = Object.fromEntries(signatureIds.map(id => [id, document.getElementById('img-'+id).getAttribute('src') || '']));
-    return { ...fields, documentType: inType.value, vatMode: inMode.value, issuer: 'Pastorek', signatureLayout: 2, signatures, savedAt: new Date().toISOString() };
+    return { ...fields, caseDate:inCaseDate.value || inDate.value, cashKind: inType.value === 'cash' ? inKind.value : '', ekasaReference:inType.value === 'cash' ? inEkasa.value : '', schemaVersion:3, documentType: inType.value, vatMode: inMode.value, issuer: 'Pastorek', signatureLayout: 3, signatures, savedAt: new Date().toISOString() };
   }
 
   function confirmDiscardReceipt(){
     if (archivedReceipt) return true;
     const draft = receiptSnapshot();
-    const hasEntries = Number(draft.total) || draft.payer.trim() || draft.purpose.trim() || draft.signatures.v || draft.signatures.p;
+    const hasEntries = Number(draft.total) || draft.payer.trim() || draft.purpose.trim() || inCaseDate.value || draft.reference.trim() || draft.ekasaReference.trim() || draft.signerP.trim() || draft.signatures.v || draft.signatures.p;
     return !hasEntries || confirm('Rozpracovaný doklad nie je uložený. Chcete pokračovať bez uloženia?');
   }
 
@@ -852,22 +955,66 @@
     });
   }
 
+  // One read/write transaction serializes allocation across tabs on this origin.
+  // Existing records and the original localStorage counter are never changed.
+  async function addNumberedReceipt(receipt){
+    const db = await receiptDatabase();
+    return new Promise((resolve,reject) => {
+      const tx = db.transaction('receipts','readwrite');
+      const store = tx.objectStore('receipts');
+      const request = store.getAllKeys();
+      request.onsuccess = () => {
+        const prefix = `${receipt.documentType === 'internal' ? 'ID' : 'PPD'}/${parseDateSK(receipt.date).getUTCFullYear()}/`;
+        const last = request.result.reduce((max,key) => {
+          const suffix = String(key).startsWith(prefix) ? String(key).slice(prefix.length) : '';
+          return /^\d+$/.test(suffix) ? Math.max(max,Number(suffix)) : max;
+        },0);
+        receipt.no = prefix + pad4(last+1);
+        store.add(receipt);
+      };
+      tx.oncomplete = () => resolve(receipt);
+      tx.onabort = () => reject(tx.error);
+    });
+  }
+
+  function validateReceipt(receipt){
+    if (!['cash','internal'].includes(receipt.documentType)) return 'Vyberte typ dokladu.';
+    if (!parseDateSK(receipt.date) || !parseDateSK(receipt.caseDate)) return 'Zadajte platné dátumy vo formáte D. M. RRRR.';
+    const amount = Number(receipt.total);
+    if (!Number.isFinite(amount) || !amount || Math.abs(amount) >= 1000000 || (receipt.documentType === 'cash' && amount < 0)) return 'Zadajte platnú nenulovú sumu pod 1 000 000 €; príjem hotovosti musí byť kladný.';
+    if (!receipt.payer.trim() || !receipt.purpose.trim() || !receipt.signerV.trim()) return 'Doplňte účastníkov, obsah prípadu a meno zodpovednej osoby.';
+    if (!['noVat','vat','vat19','vat5'].includes(receipt.vatMode)) return 'Vyberte podporovaný rozpis DPH.';
+    if (receipt.documentType === 'cash' && !['invoice','sale','other'].includes(receipt.cashKind)) return 'Vyberte dôvod príjmu hotovosti.';
+    if (receipt.documentType === 'cash' && amount > 5000) return 'Tento formulár nepodporuje hotovostné platby nad 5 000 €. Overte aj súčet platieb z jedného právneho vzťahu.';
+    if (receipt.documentType === 'cash' && receipt.cashKind !== 'other' && Math.round(amount*100) % 5 !== 0) return 'Zadajte skutočne prijatú hotovosť po zaokrúhlení na 5 eurocentov podľa pokladnice / podkladu.';
+    if (receipt.documentType === 'cash' && receipt.vatMode !== 'noVat') return 'Príjem hotovosti sa potvrdzuje bez nového rozpisu DPH.';
+    if (receipt.documentType === 'cash' && receipt.cashKind === 'invoice' && !receipt.reference.trim()) return 'Doplňte číslo uhrádzanej faktúry.';
+    if (receipt.documentType === 'internal' && receipt.vatMode !== 'noVat' && !receipt.reference.trim()) return 'Pri internom rozpise DPH doplňte podklad.';
+    return '';
+  }
+
   async function saveReceipt(){
     if (archivedReceipt) return true;
     if (savingReceipt) return false;
+    setFromGross();
+    inC.value = round2(Number(inC.value)).toFixed(2);
     const receipt = receiptSnapshot();
-    if (!receipt.no || !receipt.date.trim() || !receipt.payer.trim() || !receipt.purpose.trim() || !(Number(receipt.total) > 0)) {
-      archiveStatus.textContent = 'Doplňte dátum, zákazníka, účel platby a kladnú sumu.';
+    const errorMessage = validateReceipt(receipt);
+    if (errorMessage) {
+      archiveStatus.textContent = errorMessage;
       return false;
     }
     savingReceipt = true;
     for (const field of editableFields) field.readOnly = true;
     inMode.disabled = true;
     inType.disabled = true;
+    inKind.disabled = true;
     saveButton.disabled = true;
     try {
-      await archiveOperation('readwrite', store => store.add(receipt));
+      await addNumberedReceipt(receipt);
+      inDoc.value = receipt.no;
       setReceiptReadOnly(true);
+      syncPrint();
       archiveStatus.textContent = 'Doklad ' + receipt.no + ' je uložený v archíve.';
       return true;
     } catch (error) {
@@ -902,7 +1049,7 @@
 
   function renderReceiptArchive(){
     const search = archiveSearch.value.trim().toLocaleLowerCase('sk');
-    const rows = archiveRows.filter(row => [row.no,row.payer,row.purpose,row.date,receiptTypeTitle(row.documentType)].join(' ').toLocaleLowerCase('sk').includes(search));
+    const rows = archiveRows.filter(row => [row.no,row.payer,row.purpose,row.date,row.reference,row.ekasaReference,receiptTypeTitle(row.documentType)].join(' ').toLocaleLowerCase('sk').includes(search));
     archiveList.replaceChildren();
     if (!rows.length) {
       archiveList.textContent = archiveRows.length ? 'Žiadny doklad nezodpovedá vyhľadávaniu.' : 'Zatiaľ tu nie sú uložené doklady.';
@@ -921,9 +1068,11 @@
   function loadArchivedReceipt(receipt){
     if (!confirmDiscardReceipt()) return;
     for (const [key, field] of Object.entries(receiptFields)) field.value = receipt[key] || '';
-    inMode.value = receipt.vatMode === 'noVat' ? 'noVat' : 'vat';
+    modernDocument = receipt.schemaVersion === 3;
+    inMode.value = ['noVat','vat','vat19','vat5'].includes(receipt.vatMode) ? receipt.vatMode : 'vat';
     inType.value = ['cash','internal'].includes(receipt.documentType) ? receipt.documentType : 'legacy';
-    setSignatureLayout(receipt.signatureLayout !== 2);
+    inKind.value = receipt.cashKind || 'invoice';
+    setSignatureLayout(![2,3].includes(receipt.signatureLayout));
     clearSignatures();
     for (const id of signatureIds) {
       const src = receipt.signatures?.[id];
@@ -949,6 +1098,7 @@
 
   // ====== SYNC TO PRINT ======
   function syncPrint(){
+    updateDocumentLayout();
     updateVatVisibility();
     const title = receiptTypeTitle(inType.value);
     document.getElementById("receipt-title").textContent = title;
@@ -1122,8 +1272,8 @@
     const od = (inOd.value || '').trim();
     const ucel = (inUcel.value || '').trim();
     const total = (inC.value || '').trim();
-    const taxDetails = inMode.value === "noVat" ? "Bez rozpisu DPH" : `Základ: ${inZ.value} €\nDPH 23 %: ${inD.value} €`;
-    return `Spektrainstall – ${receiptTypeTitle(inType.value)} ${docno}\nDátum: ${datum}\nPrijaté od: ${od}\nÚčel: ${ucel}\n${taxDetails}\nSuma: ${total} €`;
+    const taxDetails = inMode.value === "noVat" ? "Bez rozpisu DPH" : `Základ: ${inZ.value} €\nDPH ${Math.round(currentVat()*100)} %: ${inD.value} €`;
+    return `Spektrainstall – ${receiptTypeTitle(inType.value)} ${docno}\nDátum: ${datum}\n${modernDocument && inType.value === 'internal' ? 'Účastníci' : 'Prijaté od'}: ${od}\nÚčel: ${ucel}${modernDocument ? '\nÚčtovný prípad: '+(inCaseDate.value || datum)+'\nPodklad: '+inRef.value+'\n'+documentNote() : ''}\n${taxDetails}\nSuma: ${total} €`;
   }
 
   async function shareTo(kind){
