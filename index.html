@@ -339,7 +339,7 @@
       .h2print{
         color:var(--red);
         margin:0;
-        font-size:1.35rem;
+        font-size:1.15rem;
         font-weight:800;
         display:flex; align-items:center; gap:8px; flex-wrap:wrap;
       }
@@ -397,7 +397,7 @@
 
       <div class="header">
         <div class="title-row">
-          <div class="lbl">Príjmový doklad</div>
+          <div class="lbl" id="receipt-title">Príjmový pokladničný doklad</div>
 
           <div class="row">
             <div class="label">Číslo</div>
@@ -418,6 +418,14 @@
         IČ DPH: SK2121459450
       </div>
 
+      <div class="field">
+        <label for="receipt-type">Typ dokladu</label>
+        <select class="vat-mode" id="receipt-type">
+          <option value="cash">Príjmový pokladničný doklad</option>
+          <option value="internal">Interný doklad</option>
+          <option value="legacy" hidden disabled>Príjmový doklad (pôvodný)</option>
+        </select>
+      </div>
       <div class="calcbox">
         <div class="field">
           <label for="vat-mode">Režim DPH</label>
@@ -521,7 +529,7 @@
 
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:12px;">
           <h2 class="h2print">
-            Príjmový doklad č.:
+            <span id="p_receipt_title">Príjmový pokladničný doklad č.:</span>
             <input id="p_docno" type="text" style="width:130px; background:transparent; border:none; border-bottom:1px dotted var(--red); font-weight:900;">
           </h2>
           <div style="color:var(--red); font-weight:900;">
@@ -569,7 +577,7 @@
 
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:12px;">
           <h2 class="h2print">
-            Príjmový doklad č.:
+            <span id="k_receipt_title">Príjmový pokladničný doklad č.:</span>
             <input id="k_docno" type="text" style="width:130px; background:transparent; border:none; border-bottom:1px dotted var(--red); font-weight:900;">
           </h2>
           <div style="color:var(--red); font-weight:900;">
@@ -642,6 +650,12 @@
   // ====== INIT ======
   const VAT = 0.23;
 
+  const inType = document.getElementById('receipt-type');
+  function receiptTypeTitle(type){
+    if (type === 'internal') return 'Interný doklad';
+    if (type === 'cash') return 'Príjmový pokladničný doklad';
+    return 'Príjmový doklad';
+  }
   const inMode = document.getElementById('vat-mode');
   const currentVat = () => inMode.value === 'noVat' ? 0 : VAT;
   function updateVatVisibility(){
@@ -724,6 +738,7 @@
     // Switching the tax display must not change the amount actually received.
     setFromGross();
   });
+  inType.addEventListener('change', syncPrint);
   inZ.addEventListener('input', setFromNet);
   inC.addEventListener('input', setFromGross);
   inOd.addEventListener('input', syncPrint);
@@ -765,6 +780,7 @@
     archiveStatus.textContent = '';
     inDate.value = todaySK();
     inMode.value = "vat";
+    inType.value = "cash";
 
     inZ.value = "";
     inD.value = "";
@@ -797,13 +813,14 @@
     archivedReceipt = readOnly;
     for (const field of editableFields) field.readOnly = readOnly;
     inMode.disabled = readOnly;
+    inType.disabled = readOnly;
     saveButton.disabled = readOnly;
   }
 
   function receiptSnapshot(){
     const fields = Object.fromEntries(Object.entries(receiptFields).map(([key, field]) => [key, field.value]));
     const signatures = Object.fromEntries(signatureIds.map(id => [id, document.getElementById('img-'+id).getAttribute('src') || '']));
-    return { ...fields, vatMode: inMode.value, issuer: 'Pastorek', signatureLayout: 2, signatures, savedAt: new Date().toISOString() };
+    return { ...fields, documentType: inType.value, vatMode: inMode.value, issuer: 'Pastorek', signatureLayout: 2, signatures, savedAt: new Date().toISOString() };
   }
 
   function confirmDiscardReceipt(){
@@ -846,6 +863,7 @@
     savingReceipt = true;
     for (const field of editableFields) field.readOnly = true;
     inMode.disabled = true;
+    inType.disabled = true;
     saveButton.disabled = true;
     try {
       await archiveOperation('readwrite', store => store.add(receipt));
@@ -884,7 +902,7 @@
 
   function renderReceiptArchive(){
     const search = archiveSearch.value.trim().toLocaleLowerCase('sk');
-    const rows = archiveRows.filter(row => [row.no,row.payer,row.purpose,row.date].join(' ').toLocaleLowerCase('sk').includes(search));
+    const rows = archiveRows.filter(row => [row.no,row.payer,row.purpose,row.date,receiptTypeTitle(row.documentType)].join(' ').toLocaleLowerCase('sk').includes(search));
     archiveList.replaceChildren();
     if (!rows.length) {
       archiveList.textContent = archiveRows.length ? 'Žiadny doklad nezodpovedá vyhľadávaniu.' : 'Zatiaľ tu nie sú uložené doklady.';
@@ -894,7 +912,7 @@
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'btn-secondary archive-entry';
-      button.textContent = [row.no,row.date,row.payer,row.total + ' €',row.vatMode === 'noVat' ? 'Bez rozpisu DPH' : 'S DPH',row.purpose].join(' · ');
+      button.textContent = [receiptTypeTitle(row.documentType),row.no,row.date,row.payer,row.total + ' €',row.vatMode === 'noVat' ? 'Bez rozpisu DPH' : 'S DPH',row.purpose].join(' · ');
       button.onclick = () => loadArchivedReceipt(row);
       archiveList.append(button);
     }
@@ -904,6 +922,7 @@
     if (!confirmDiscardReceipt()) return;
     for (const [key, field] of Object.entries(receiptFields)) field.value = receipt[key] || '';
     inMode.value = receipt.vatMode === 'noVat' ? 'noVat' : 'vat';
+    inType.value = ['cash','internal'].includes(receipt.documentType) ? receipt.documentType : 'legacy';
     setSignatureLayout(receipt.signatureLayout !== 2);
     clearSignatures();
     for (const id of signatureIds) {
@@ -931,6 +950,10 @@
   // ====== SYNC TO PRINT ======
   function syncPrint(){
     updateVatVisibility();
+    const title = receiptTypeTitle(inType.value);
+    document.getElementById("receipt-title").textContent = title;
+    document.getElementById("p_receipt_title").textContent = title + " č.:";
+    document.getElementById("k_receipt_title").textContent = title + " č.:";
     const docno = inDoc.value || '';
     const datum = inDate.value || '';
     const vz = inZ.value || '';
@@ -1100,7 +1123,7 @@
     const ucel = (inUcel.value || '').trim();
     const total = (inC.value || '').trim();
     const taxDetails = inMode.value === "noVat" ? "Bez rozpisu DPH" : `Základ: ${inZ.value} €\nDPH 23 %: ${inD.value} €`;
-    return `Spektrainstall – Príjmový doklad ${docno}\nDátum: ${datum}\nPrijaté od: ${od}\nÚčel: ${ucel}\n${taxDetails}\nSuma: ${total} €`;
+    return `Spektrainstall – ${receiptTypeTitle(inType.value)} ${docno}\nDátum: ${datum}\nPrijaté od: ${od}\nÚčel: ${ucel}\n${taxDetails}\nSuma: ${total} €`;
   }
 
   async function shareTo(kind){
@@ -1111,7 +1134,7 @@
     }
 
     if (kind === 'whatsapp') { window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank'); return; }
-    if (kind === 'email') { window.location.href = `mailto:?subject=${encodeURIComponent('Príjmový doklad – Spektrainstall')}&body=${encodeURIComponent(text)}`; return; }
+    if (kind === 'email') { window.location.href = `mailto:?subject=${encodeURIComponent(receiptTypeTitle(inType.value) + ' – Spektrainstall')}&body=${encodeURIComponent(text)}`; return; }
     if (kind === 'sms') { window.location.href = `sms:?&body=${encodeURIComponent(text)}`; return; }
   }
 </script>
