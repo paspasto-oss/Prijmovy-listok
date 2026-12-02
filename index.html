@@ -166,6 +166,11 @@
       font-size:0.92rem;
     }
 
+    .issuer-name{
+      color:var(--red);
+      font-size:0.9rem;
+      margin-top:10px;
+    }
     .sigs{
       display:flex;
       gap:10px;
@@ -368,7 +373,8 @@
         margin-top:2px;
         border-radius:8px;
       }
-      .sigsprint{ display:flex; justify-content:space-between; margin-top:10px; }
+      .issuer-name{ margin-top:4px; font-size:0.85rem; }
+      .sigsprint{ display:flex; justify-content:space-between; margin-top:6px; }
       .sigitemprint{ width:45%; text-align:center; color:var(--red); font-size:0.8rem; font-weight:800; }
       .sigtouchprint{
         height:75px;
@@ -460,21 +466,22 @@
         <input type="text" id="ucel" placeholder="Napr. servisné práce">
       </div>
 
-      <div class="sigs">
-        <div class="sig-item" onclick="startSig('v')">
-          <div class="sig-touch">
-            <img id="img-v" style="display:none">
-            <span id="t-v">Váš podpis</span>
-          </div>
-          Vystavil
-        </div>
-
-        <div class="sig-item" onclick="startSig('p')">
+      <div class="issuer-name" id="issuer-name">Vystavil: <strong>Pastorek</strong></div>
+      <div class="sigs" id="signature-row">
+        <div class="sig-item" id="sig-item-p" onclick="startSig('p')">
           <div class="sig-touch">
             <img id="img-p" style="display:none">
             <span id="t-p">Podpis zákazníka</span>
           </div>
-          Prijal
+          <span id="label-p">Hotovosť odovzdal</span>
+        </div>
+
+        <div class="sig-item" id="sig-item-v" onclick="startSig('v')">
+          <div class="sig-touch">
+            <img id="img-v" style="display:none">
+            <span id="t-v">Podpis príjemcu</span>
+          </div>
+          <span id="label-v">Hotovosť prijal</span>
         </div>
       </div>
     </div>
@@ -543,14 +550,15 @@
         <div class="lineprint"><label>Prijaté od:</label><input type="text" id="p_od"></div>
         <div class="lineprint"><label>Účel platby:</label><input type="text" id="p_ucel"></div>
 
-        <div class="sigsprint">
-          <div class="sigitemprint">
-            <div class="sigtouchprint"><img id="p_img_v" style="display:none"></div>
-            Vystavil
-          </div>
+        <div class="issuer-name" id="p_issuer_name">Vystavil: <strong>Pastorek</strong></div>
+        <div class="sigsprint" id="p_signature_row">
           <div class="sigitemprint">
             <div class="sigtouchprint"><img id="p_img_p" style="display:none"></div>
-            Prijal
+            <span id="p_label_p">Hotovosť odovzdal</span>
+          </div>
+          <div class="sigitemprint">
+            <div class="sigtouchprint"><img id="p_img_v" style="display:none"></div>
+            <span id="p_label_v">Hotovosť prijal</span>
           </div>
         </div>
       </div>
@@ -590,14 +598,15 @@
         <div class="lineprint"><label>Prijaté od:</label><input type="text" id="k_od"></div>
         <div class="lineprint"><label>Účel platby:</label><input type="text" id="k_ucel"></div>
 
-        <div class="sigsprint">
-          <div class="sigitemprint">
-            <div class="sigtouchprint"><img id="k_img_v" style="display:none"></div>
-            Vystavil
-          </div>
+        <div class="issuer-name" id="k_issuer_name">Vystavil: <strong>Pastorek</strong></div>
+        <div class="sigsprint" id="k_signature_row">
           <div class="sigitemprint">
             <div class="sigtouchprint"><img id="k_img_p" style="display:none"></div>
-            Prijal
+            <span id="k_label_p">Hotovosť odovzdal</span>
+          </div>
+          <div class="sigitemprint">
+            <div class="sigtouchprint"><img id="k_img_v" style="display:none"></div>
+            <span id="k_label_v">Hotovosť prijal</span>
           </div>
         </div>
       </div>
@@ -721,6 +730,21 @@
   inUcel.addEventListener('input', syncPrint);
   inDate.addEventListener('input', syncPrint);
 
+  // Old archived receipts retain their original labels and order.
+  function setSignatureLayout(legacy){
+    document.getElementById('issuer-name').style.display = legacy ? 'none' : '';
+    document.getElementById('signature-row').style.flexDirection = legacy ? 'row-reverse' : '';
+    document.getElementById('label-v').textContent = legacy ? 'Vystavil' : 'Hotovosť prijal';
+    document.getElementById('label-p').textContent = legacy ? 'Prijal' : 'Hotovosť odovzdal';
+    document.getElementById('t-v').textContent = legacy ? 'Váš podpis' : 'Podpis príjemcu';
+    for (const prefix of ['p','k']){
+      document.getElementById(prefix+'_issuer_name').style.display = legacy ? 'none' : '';
+      document.getElementById(prefix+'_signature_row').style.flexDirection = legacy ? 'row-reverse' : '';
+      document.getElementById(prefix+'_label_v').textContent = legacy ? 'Vystavil' : 'Hotovosť prijal';
+      document.getElementById(prefix+'_label_p').textContent = legacy ? 'Prijal' : 'Hotovosť odovzdal';
+    }
+  }
+
   function clearSignatures(){
     const iv = document.getElementById('img-v');
     const ip = document.getElementById('img-p');
@@ -749,6 +773,7 @@
     inOd.value = "";
     inUcel.value = "";
 
+    setSignatureLayout(false);
     clearSignatures();
     setFromNet();
     syncPrint();
@@ -778,7 +803,7 @@
   function receiptSnapshot(){
     const fields = Object.fromEntries(Object.entries(receiptFields).map(([key, field]) => [key, field.value]));
     const signatures = Object.fromEntries(signatureIds.map(id => [id, document.getElementById('img-'+id).getAttribute('src') || '']));
-    return { ...fields, vatMode: inMode.value, signatures, savedAt: new Date().toISOString() };
+    return { ...fields, vatMode: inMode.value, issuer: 'Pastorek', signatureLayout: 2, signatures, savedAt: new Date().toISOString() };
   }
 
   function confirmDiscardReceipt(){
@@ -879,6 +904,7 @@
     if (!confirmDiscardReceipt()) return;
     for (const [key, field] of Object.entries(receiptFields)) field.value = receipt[key] || '';
     inMode.value = receipt.vatMode === 'noVat' ? 'noVat' : 'vat';
+    setSignatureLayout(receipt.signatureLayout !== 2);
     clearSignatures();
     for (const id of signatureIds) {
       const src = receipt.signatures?.[id];
