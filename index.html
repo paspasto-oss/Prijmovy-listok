@@ -115,6 +115,12 @@
       margin-bottom:12px;
     }
 
+    [hidden]{ display:none !important; }
+    .vat-mode{
+      width:100%; padding:12px; border-radius:12px;
+      border:1px solid rgba(0,0,0,0.15); background:var(--pink);
+      font-size:16px; font-weight:800; color:#111;
+    }
     .calcbox{
       display:flex;
       flex-direction:column;
@@ -407,7 +413,14 @@
       </div>
 
       <div class="calcbox">
-        <div class="calcrow">
+        <div class="field">
+          <label for="vat-mode">Režim DPH</label>
+          <select class="vat-mode" id="vat-mode">
+            <option value="vat">S DPH (23 %)</option>
+            <option value="noVat">Bez DPH / bez rozpisu DPH</option>
+          </select>
+        </div>
+        <div class="calcrow" id="net-row">
           <div class="label">Bez DPH</div>
           <div class="unit">
             <input type="number" id="v_z" step="0.01" inputmode="decimal" placeholder="0.00">
@@ -415,7 +428,7 @@
           </div>
         </div>
 
-        <div class="calcrow">
+        <div class="calcrow" id="vat-row">
           <div class="label">DPH 23%</div>
           <div class="unit">
             <input type="number" id="v_d" readonly>
@@ -519,8 +532,9 @@
           </div>
 
           <div class="calcprint">
-            <div class="rowprint">Bez DPH: <span><input type="number" id="p_v_z" step="0.01"> €</span></div>
-            <div class="rowprint">DPH 23%: <span><input type="number" id="p_v_d" readonly> €</span></div>
+            <div class="rowprint" id="p_net_row">Bez DPH: <span><input type="number" id="p_v_z" step="0.01"> €</span></div>
+            <div class="rowprint" id="p_vat_row">DPH 23%: <span><input type="number" id="p_v_d" readonly> €</span></div>
+            <div class="rowprint" id="p_no_vat" hidden>Bez rozpisu DPH</div>
             <div class="rowprint" style="font-weight:900; font-size:1.1rem;">CELKOM: <span><input type="number" id="p_v_c" step="0.01" style="background:#ffccd5;"> €</span></div>
           </div>
         </div>
@@ -565,8 +579,9 @@
           </div>
 
           <div class="calcprint">
-            <div class="rowprint">Bez DPH: <span><input type="number" id="k_v_z" step="0.01"> €</span></div>
-            <div class="rowprint">DPH 23%: <span><input type="number" id="k_v_d" readonly> €</span></div>
+            <div class="rowprint" id="k_net_row">Bez DPH: <span><input type="number" id="k_v_z" step="0.01"> €</span></div>
+            <div class="rowprint" id="k_vat_row">DPH 23%: <span><input type="number" id="k_v_d" readonly> €</span></div>
+            <div class="rowprint" id="k_no_vat" hidden>Bez rozpisu DPH</div>
             <div class="rowprint" style="font-weight:900; font-size:1.1rem;">CELKOM: <span><input type="number" id="k_v_c" step="0.01" style="background:#ffccd5;"> €</span></div>
           </div>
         </div>
@@ -618,6 +633,17 @@
   // ====== INIT ======
   const VAT = 0.23;
 
+  const inMode = document.getElementById('vat-mode');
+  const currentVat = () => inMode.value === 'noVat' ? 0 : VAT;
+  function updateVatVisibility(){
+    const noVat = inMode.value === 'noVat';
+    for (const id of ['net-row','vat-row','p_net_row','p_vat_row','k_net_row','k_vat_row']){
+      document.getElementById(id).hidden = noVat;
+    }
+    for (const id of ['p_no_vat','k_no_vat']){
+      document.getElementById(id).hidden = !noVat;
+    }
+  }
   const inDoc = document.getElementById('docno');
   const inDate = document.getElementById('datum');
   const inZ = document.getElementById('v_z');
@@ -667,7 +693,7 @@
 
   function setFromNet(){
     const net = isFinite(parseFloat(inZ.value)) ? parseFloat(inZ.value) : 0;
-    const d = round2(net * VAT);
+    const d = round2(net * currentVat());
     const c = round2(net + d);
     inD.value = d.toFixed(2);
     inC.value = c.toFixed(2);
@@ -676,8 +702,8 @@
   }
 
   function setFromGross(){
-    const gross = isFinite(parseFloat(inC.value)) ? parseFloat(inC.value) : 0;
-    const net = round2(gross / (1 + VAT));
+    const gross = isFinite(parseFloat(inC.value)) ? round2(parseFloat(inC.value)) : 0;
+    const net = round2(gross / (1 + currentVat()));
     const d = round2(gross - net);
     inZ.value = net.toFixed(2);
     inD.value = d.toFixed(2);
@@ -685,6 +711,10 @@
     syncPrint();
   }
 
+  inMode.addEventListener('change', () => {
+    // Switching the tax display must not change the amount actually received.
+    setFromGross();
+  });
   inZ.addEventListener('input', setFromNet);
   inC.addEventListener('input', setFromGross);
   inOd.addEventListener('input', syncPrint);
@@ -710,6 +740,7 @@
     setReceiptReadOnly(false);
     archiveStatus.textContent = '';
     inDate.value = todaySK();
+    inMode.value = "vat";
 
     inZ.value = "";
     inD.value = "";
@@ -740,13 +771,14 @@
   function setReceiptReadOnly(readOnly){
     archivedReceipt = readOnly;
     for (const field of editableFields) field.readOnly = readOnly;
+    inMode.disabled = readOnly;
     saveButton.disabled = readOnly;
   }
 
   function receiptSnapshot(){
     const fields = Object.fromEntries(Object.entries(receiptFields).map(([key, field]) => [key, field.value]));
     const signatures = Object.fromEntries(signatureIds.map(id => [id, document.getElementById('img-'+id).getAttribute('src') || '']));
-    return { ...fields, signatures, savedAt: new Date().toISOString() };
+    return { ...fields, vatMode: inMode.value, signatures, savedAt: new Date().toISOString() };
   }
 
   function confirmDiscardReceipt(){
@@ -788,6 +820,7 @@
     }
     savingReceipt = true;
     for (const field of editableFields) field.readOnly = true;
+    inMode.disabled = true;
     saveButton.disabled = true;
     try {
       await archiveOperation('readwrite', store => store.add(receipt));
@@ -836,7 +869,7 @@
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'btn-secondary archive-entry';
-      button.textContent = [row.no,row.date,row.payer,row.total + ' €',row.purpose].join(' · ');
+      button.textContent = [row.no,row.date,row.payer,row.total + ' €',row.vatMode === 'noVat' ? 'Bez rozpisu DPH' : 'S DPH',row.purpose].join(' · ');
       button.onclick = () => loadArchivedReceipt(row);
       archiveList.append(button);
     }
@@ -845,6 +878,7 @@
   function loadArchivedReceipt(receipt){
     if (!confirmDiscardReceipt()) return;
     for (const [key, field] of Object.entries(receiptFields)) field.value = receipt[key] || '';
+    inMode.value = receipt.vatMode === 'noVat' ? 'noVat' : 'vat';
     clearSignatures();
     for (const id of signatureIds) {
       const src = receipt.signatures?.[id];
@@ -870,6 +904,7 @@
 
   // ====== SYNC TO PRINT ======
   function syncPrint(){
+    updateVatVisibility();
     const docno = inDoc.value || '';
     const datum = inDate.value || '';
     const vz = inZ.value || '';
@@ -1038,7 +1073,8 @@
     const od = (inOd.value || '').trim();
     const ucel = (inUcel.value || '').trim();
     const total = (inC.value || '').trim();
-    return `Spektrainstall – Príjmový doklad ${docno}\nDátum: ${datum}\nPrijaté od: ${od}\nÚčel: ${ucel}\nSuma: ${total} €`;
+    const taxDetails = inMode.value === "noVat" ? "Bez rozpisu DPH" : `Základ: ${inZ.value} €\nDPH 23 %: ${inD.value} €`;
+    return `Spektrainstall – Príjmový doklad ${docno}\nDátum: ${datum}\nPrijaté od: ${od}\nÚčel: ${ucel}\n${taxDetails}\nSuma: ${total} €`;
   }
 
   async function shareTo(kind){
