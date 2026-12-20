@@ -1,0 +1,27 @@
+/* Príjmový doklad v režime Spektra (html.in-spektra): formulár na obrazovke v štýle Spektra Servis,
+   vo svetlom aj tmavom vzhľade. Tlač (.print-area, @media print) a podpisové plátno ostávajú bez zmeny. */
+@media screen{
+html.in-spektra body{background:var(--sp-bg);color:var(--sp-ink);font-family:var(--sp-font)}
+html.in-spektra .paper{background:var(--sp-paper);border:1px solid var(--sp-line);border-radius:13px;box-shadow:none;color:var(--sp-ink)}
+html.in-spektra :is(.title-row .lbl){color:var(--sp-accent-text)}
+html.in-spektra .paper :is(.row .label,.calcrow .label,.calcrow .unit span,.field label,.issuer-name,.sig-item){color:var(--sp-muted);font-weight:600;font-size:13px}
+html.in-spektra .paper :is(input[type="text"],input[type="number"],input:not([type]),.vat-mode,select,textarea){background:var(--sp-paper);color:var(--sp-ink);border:1px solid var(--sp-field);border-radius:8px;font-weight:500}
+/* Pole CELKOM (inline ružové pozadie) zvýraznené ako v Spektre. */
+html.in-spektra .paper #v_c{background:var(--sp-red-soft)!important;color:var(--sp-ink);border-color:var(--sp-accent-text);font-weight:700}
+html.in-spektra .paper :is(input,select){min-height:44px}
+html.in-spektra :is(.btn-primary,.btn-secondary,.share-row button){min-height:46px;padding:12px;font-size:15px}
+html.in-spektra .paper input[readonly]{background:var(--sp-paper-2);opacity:1}
+html.in-spektra .firmabox{border:1px solid var(--sp-line);background:var(--sp-paper-2);color:var(--sp-ink);border-radius:10px}
+html.in-spektra .copy-badge{border-color:var(--sp-accent-text);color:var(--sp-accent-text)}
+html.in-spektra .sig-touch{border:1px dashed var(--sp-field);border-radius:10px;background:var(--sp-paper-2)}
+html.in-spektra .sig-touch img{background:#fff;border-radius:6px}
+/* Tlačidlá ako v Spektre: hlavná akcia červená, ostatné biele so sivým okrajom. */
+html.in-spektra :is(.btn-primary,.btn-secondary,.share-row button){border-radius:10px;font-weight:650;text-transform:none}
+html.in-spektra .btn-primary{background:var(--sp-red);color:#fff}
+html.in-spektra :is(.btn-secondary,.share-row button){background:var(--sp-paper);color:var(--sp-ink);border:1px solid var(--sp-btn-line)}
+html.in-spektra :is(.btn-secondary,.share-row button):hover{background:var(--sp-hover)}
+html.in-spektra .sig-nav{background:var(--sp-ink);color:var(--sp-paper)}
+html.in-spektra #receipt-archive{background:var(--sp-paper);color:var(--sp-ink);border-color:var(--sp-line);border-radius:13px}
+/* Vo vnútri Spektra Servis zaberá formulár celú šírku rámca. */
+html.in-spektra-frame body{padding:10px}
+}
